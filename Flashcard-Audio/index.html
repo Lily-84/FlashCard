@@ -23,6 +23,7 @@
 			--accent-2: #8b5cf6;
 			--green: #34d399;
 			--red: #f87171;
+			--star: #fbbf24;
 			--radius: 16px;
 		}
 
@@ -378,6 +379,32 @@
 			text-overflow: ellipsis;
 		}
 
+		.wi-star {
+			width: 36px;
+			height: 36px;
+			border-radius: 10px;
+			background: var(--surface-2);
+			border: 1px solid var(--border);
+			color: var(--muted);
+			font-size: 17px;
+			flex-shrink: 0;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			transition: .15s;
+		}
+
+		.wi-star.starred {
+			background: rgba(251, 191, 36, .14);
+			border-color: rgba(251, 191, 36, .35);
+			color: var(--star);
+		}
+
+		.wi-star:active,
+		.card-star-btn:active {
+			transform: scale(.9);
+		}
+
 		.wi-speak {
 			width: 36px;
 			height: 36px;
@@ -396,6 +423,30 @@
 			color: var(--red);
 			font-size: 15px;
 			flex-shrink: 0;
+		}
+
+		.card-star-btn {
+			position: absolute;
+			top: 14px;
+			right: 14px;
+			width: 42px;
+			height: 42px;
+			border-radius: 50%;
+			background: rgba(255, 255, 255, .05);
+			border: 1px solid var(--border);
+			color: var(--muted);
+			font-size: 20px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			z-index: 2;
+			transition: .15s;
+		}
+
+		.card-star-btn.starred {
+			background: rgba(251, 191, 36, .16);
+			border-color: rgba(251, 191, 36, .4);
+			color: var(--star);
 		}
 
 		textarea.csv {
@@ -537,6 +588,11 @@
 			background: linear-gradient(135deg, var(--accent), var(--accent-2));
 			color: #fff;
 			border-color: transparent;
+		}
+
+		.chips button:disabled {
+			opacity: .35;
+			cursor: not-allowed;
 		}
 
 		.switch-row {
@@ -1101,6 +1157,14 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 			<h3 id="optionsTitle">Study options</h3>
 
 			<div class="field">
+				<label>Cards to study</label>
+				<div class="chips" id="optFilter">
+					<button data-v="all">All cards</button>
+					<button data-v="starred">★ Starred only</button>
+				</div>
+			</div>
+
+			<div class="field">
 				<label>Front side</label>
 				<div class="chips" id="optDirection">
 					<button data-v="source">Source first</button>
@@ -1262,6 +1326,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 
 		function defaultOptions() {
 			return { 
+				filter: 'all',
 				direction: 'source', 
 				order: 'down', 
 				batch: 5, 
@@ -1385,7 +1450,10 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 							name: s.name || 'New set',
 							sourceLang: s.sourceLang || 'en-US',
 							targetLang: s.targetLang || 'vi-VN',
-							cards: Array.isArray(s.cards) ? s.cards : []
+							cards: Array.isArray(s.cards) ? s.cards.map(c => ({
+								...c,
+								starred: !!c.starred
+							})) : []
 						}));
 					}
 					if (d && d.studyOptions) {
@@ -1403,6 +1471,17 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				})); 
 			}
 			catch (e) { console.warn('save failed', e); }
+		}
+
+		/* ================= STAR TOGGLE ================= */
+		function toggleCardStar(setId, cardId) {
+			const set = getSet(setId);
+			if (!set) return false;
+			const card = set.cards.find(c => c.id === cardId);
+			if (!card) return false;
+			card.starred = !card.starred;
+			save();
+			return card.starred;
 		}
 
 		/* ================= VIEWS ================= */
@@ -1425,17 +1504,21 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				$('btnEmptyNew').onclick = createSet;
 				return;
 			}
-			list.innerHTML = state.sets.map((s, i) => `
+			list.innerHTML = state.sets.map((s, i) => {
+				const starredCount = s.cards.filter(c => c.starred).length;
+				const starMeta = starredCount ? ` · ★ ${starredCount}` : '';
+				return `
 				<div class="set-card" data-id="${s.id}">
 				<div class="set-info" data-act="open">
 					<div class="set-name">${esc(s.name)}</div>
-					<div class="set-meta">${s.cards.length} cards · ${langShort(s.sourceLang)} → ${langShort(s.targetLang)}</div>
+					<div class="set-meta">${s.cards.length} cards${starMeta} · ${langShort(s.sourceLang)} → ${langShort(s.targetLang)}</div>
 				</div>
 				<div class="set-ctrl">
 					<button data-act="up" ${i === 0 ? 'disabled' : ''}>▲</button>
 					<button data-act="down" ${i === state.sets.length - 1 ? 'disabled' : ''}>▼</button>
 				</div>
-				</div>`).join('');
+				</div>`;
+			}).join('');
 
 			list.querySelectorAll('.set-card').forEach(el => {
 				el.addEventListener('click', e => {
@@ -1481,9 +1564,16 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 			$('setNameInput').value = set.name;
 			$('srcLang').value = set.sourceLang;
 			$('tgtLang').value = set.targetLang;
+			const starredCount = set.cards.filter(c => c.starred).length;
 			const b = $('btnStart');
-			b.textContent = set.cards.length ? `▶  Study · ${set.cards.length} cards` : '▶  No cards yet';
-			b.disabled = set.cards.length === 0;
+			if (!set.cards.length) {
+				b.textContent = '▶  No cards yet';
+				b.disabled = true;
+			} else {
+				const starText = starredCount ? ` (★ ${starredCount})` : '';
+				b.textContent = `▶  Study · ${set.cards.length} cards${starText}`;
+				b.disabled = false;
+			}
 			renderCardList();
 		}
 
@@ -1502,6 +1592,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 					<div class="wi-mean">${esc(c.meaning)}</div>
 					${c.example ? `<div class="wi-ex">${esc(c.example)}</div>` : ''}
 				</div>
+				<button class="wi-star ${c.starred ? 'starred' : ''}" data-act="star" title="Star card">${c.starred ? '★' : '☆'}</button>
 				<button class="wi-speak" data-act="speak" title="Listen">🔊</button>
 				<button class="wi-del" data-act="del">✕</button>
 				</div>`).join('');
@@ -1511,7 +1602,10 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 					const act = e.target.closest('[data-act]')?.dataset.act;
 					const id = el.dataset.id;
 					const s = getSet(state.currentSetId);
-					if (act === 'del') {
+					if (act === 'star') {
+						toggleCardStar(s.id, id);
+						renderSetDetail();
+					} else if (act === 'del') {
 						s.cards = s.cards.filter(c => c.id !== id);
 						save(); renderSetDetail();
 					} else if (act === 'speak') {
@@ -1574,7 +1668,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				const c = set.cards.find(x => x.id === editingCardId);
 				Object.assign(c, data);
 			} else {
-				set.cards.push(Object.assign({ id: uid() }, data));
+				set.cards.push(Object.assign({ id: uid(), starred: false }, data));
 			}
 			save();
 			closeSheets();
@@ -1677,7 +1771,8 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 					term: term || meaning,
 					meaning: meaning || term,
 					example: String(r[2] || '').trim(),
-					exampleTrans: String(r[3] || '').trim()
+					exampleTrans: String(r[3] || '').trim(),
+					starred: false
 				});
 				added++;
 			});
@@ -1775,7 +1870,25 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 
 		/* ================= OPTIONS SHEET ================= */
 		function openOptionsSheet(inStudy) {
+			const setId = inStudy && state.session ? state.session.setId : state.currentSetId;
+			const set = getSet(setId);
+			if (!set) return;
+
 			pendingOpts = Object.assign({}, state.studyOptions);
+			const allCount = set.cards.length;
+			const starredCount = set.cards.filter(c => c.starred).length;
+
+			const allBtn = document.querySelector('#optFilter button[data-v="all"]');
+			const starBtn = document.querySelector('#optFilter button[data-v="starred"]');
+			if (allBtn) allBtn.textContent = `All cards (${allCount})`;
+			if (starBtn) {
+				starBtn.textContent = `★ Starred only (${starredCount})`;
+				starBtn.disabled = starredCount === 0;
+			}
+			if (starredCount === 0 && pendingOpts.filter === 'starred') {
+				pendingOpts.filter = 'all';
+			}
+
 			syncOptionsUI();
 			$('optionsTitle').textContent = inStudy ? 'Change study options' : 'Study options';
 			$('btnBegin').textContent = inStudy ? 'Apply' : 'Start';
@@ -1784,6 +1897,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 		}
 
 		function syncOptionsUI() {
+			setChipActive('optFilter', pendingOpts.filter || 'all');
 			setChipActive('optDirection', pendingOpts.direction);
 			setChipActive('optOrder', pendingOpts.order);
 			setChipActive('optBatch', String(pendingOpts.batch));
@@ -1804,7 +1918,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 		function bindChipGroup(id, key, isNum) {
 			$(id).addEventListener('click', e => {
 				const b = e.target.closest('button');
-				if (!b) return;
+				if (!b || b.disabled) return;
 				pendingOpts[key] = isNum ? Number(b.dataset.v) : b.dataset.v;
 				setChipActive(id, b.dataset.v);
 			});
@@ -1836,7 +1950,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				return `<div class="summary-section">
 					<div class="summary-head ${cls}">${title}<span class="count">${cards.length}</span></div>
 					${cards.map(c => `<div class="summary-item">
-						<div class="st">${esc(c.term)}</div>
+						<div class="st">${c.starred ? '★ ' : ''}${esc(c.term)}</div>
 						<div class="sm">${esc(c.meaning)}</div>
 					</div>`).join('')}
 					</div>`;
@@ -1848,13 +1962,24 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 		}
 
 		/* ================= STUDY SESSION ================= */
+		function getFilteredCards(set, filter) {
+			if (filter === 'starred') {
+				return set.cards.filter(c => c.starred);
+			}
+			return set.cards.slice();
+		}
+
 		function beginStudy() {
 			const set = getSet(state.currentSetId);
 			if (!set || !set.cards.length) return;
 			if (pendingOpts) { state.studyOptions = Object.assign({}, pendingOpts); save(); }
 
 			const o = state.studyOptions;
-			let queue = set.cards.slice();
+			let queue = getFilteredCards(set, o.filter);
+			if (!queue.length) {
+				toast('No starred cards in this set');
+				return;
+			}
 			if (o.order === 'up') queue.reverse();
 			else if (o.order === 'random') shuffle(queue);
 
@@ -1887,11 +2012,35 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 			const oldOpts = state.studyOptions;
 			const newOpts = Object.assign({}, pendingOpts);
 
+			const filterChanged = (oldOpts.filter || 'all') !== (newOpts.filter || 'all');
 			const orderChanged = oldOpts.order !== newOpts.order;
 			const directionChanged = oldOpts.direction !== newOpts.direction || oldOpts.showBack !== newOpts.showBack;
 
 			state.studyOptions = newOpts;
 			save();
+
+			if (filterChanged) {
+				let queue = getFilteredCards(set, newOpts.filter);
+				if (!queue.length) {
+					toast('No starred cards in this set');
+					return;
+				}
+				if (newOpts.order === 'up') queue.reverse();
+				else if (newOpts.order === 'random') shuffle(queue);
+
+				s.queue = queue;
+				s.pos = 0;
+				s.batchStart = 0;
+				s.batchStarts = [0];
+				s.done = null;
+				s.stage = newOpts.showBack ? 'back' : 'front';
+				s.showExample = !!newOpts.showExampleOnStart;
+				s.batch = Math.max(1, newOpts.batch);
+				drawingBoard.clear();
+				closeSheets();
+				renderStudy(true);
+				return;
+			}
 
 			if (orderChanged) {
 				const head = s.queue.slice(0, s.pos + 1);
@@ -1926,7 +2075,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				$('drawingBoard').style.display = o.drawBoardOnStart ? 'block' : 'none';
 			}
 
-			$('studyTitle').textContent = set.name;
+			$('studyTitle').textContent = o.filter === 'starred' ? `★ ${set.name}` : set.name;
 
 			/* ---------- ALL DONE ---------- */
 			if (s.done === 'all') {
@@ -2016,6 +2165,10 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 			const backText = frontIsTerm ? card.meaning : card.term;
 			const frontLang = frontIsTerm ? set.sourceLang : set.targetLang;
 			const backLang = frontIsTerm ? set.targetLang : set.sourceLang;
+			const starButton = `
+				<button class="card-star-btn ${card.starred ? 'starred' : ''}" data-action="star" title="Star card">
+					${card.starred ? '★' : '☆'}
+				</button>`;
 			const drawingBoardButton =
 				`<button id="toggleDrawBtn" title="openDrawingTool" style="position:absolute;right:0px;bottom:10px;width:44px;height:44px;border:0;border-radius:50%;background:#333;color:white;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;">
 					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -2035,6 +2188,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				if (o.audioMode) {
 					body.innerHTML =
 						`<div class="flashcard audio-hidden" data-action="flip">
+						${starButton}
 						<div class="audio-icon">🔊</div>
 						<div class="hint">${o.autoRead ? 'Playing… tap to reveal' : 'Tap to reveal'}</div>
 						${drawingBoardButton}
@@ -2042,6 +2196,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				} else {
 					body.innerHTML =
 						`<div class="flashcard" data-action="flip">
+						${starButton}
 						<div class="card-lang">${langShort(frontLang)}</div>
 						<div class="card-main">${esc(frontText)}</div>
 						<div class="hint">Tap to flip</div>
@@ -2051,6 +2206,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 			} else {
 				body.innerHTML = `
 					<div class="flashcard" data-action="flip">
+						${starButton}
 						<div class="card-lang">${langShort(frontLang)}</div>
 						<div class="card-main small">${esc(frontText)}</div>
 						<div class="card-divider"></div>
@@ -2077,9 +2233,15 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				if (e.target.closest('#drawingBoard')) return;
 				const btn = e.target.closest('[data-action]');
 				const action = btn ? btn.dataset.action : null;
+				if (action === 'star') {
+					const isStarred = toggleCardStar(set.id, card.id);
+					btn.classList.toggle('starred', isStarred);
+					btn.textContent = isStarred ? '★' : '☆';
+					return;
+				}
 				if (action === 'showExample') {
 					s.showExample = true;
-					renderStudy(false);
+					renderStudy(false, false);
 					return;
 				}
 				flipCard();
@@ -2253,6 +2415,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				e.currentTarget.classList.toggle('on', csvHeaderSkip);
 			};
 
+			bindChipGroup('optFilter', 'filter', false);
 			bindChipGroup('optDirection', 'direction', false);
 			bindChipGroup('optOrder', 'order', false);
 			bindChipGroup('optBatch', 'batch', true);
