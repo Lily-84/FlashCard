@@ -1066,6 +1066,21 @@
 			text-align: left;
 			cursor: pointer;
 		}
+
+		.settingsSetSection {
+			margin-top: 16px;
+			border-top: 1px solid var(--border);
+			padding-top: 6px;
+		}
+
+		.settingsSetSectionTitle {
+			font-size: 12.5px;
+			font-weight: 700;
+			letter-spacing: .6px;
+			text-transform: uppercase;
+			color: var(--muted);
+			margin: 10px 0 4px;
+		}
 	</style>
 </head>
 
@@ -1277,6 +1292,22 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 				<button class="settinSetgButton" id="btnExportSetCsv">Export CSV</button>
 				<button class="settinSetgButton" id="btnCopySetCsv">Copy CSV to Clipboard</button>
 			</div>
+
+			<div class="settingsSetSection">
+				<div class="settingsSetSectionTitle">Card list display</div>
+				<div class="switch-row">
+					<span>Show term</span>
+					<button class="switch" id="dispShowTerm"></button>
+				</div>
+				<div class="switch-row">
+					<span>Show meaning</span>
+					<button class="switch" id="dispShowMeaning"></button>
+				</div>
+				<div class="switch-row">
+					<span>Show example</span>
+					<button class="switch" id="dispShowExample"></button>
+				</div>
+			</div>
 		</div>
 	</div>
 
@@ -1308,6 +1339,7 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 		const state = { 
 			sets: [], 
 			studyOptions: defaultOptions(),
+			displayOptions: { showTerm: true, showMeaning: true, showExample: true },
 			currentSetId: null, 
 			session: null 
 		};
@@ -1459,6 +1491,12 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 					if (d && d.studyOptions) {
 						state.studyOptions = Object.assign(defaultOptions(), d.studyOptions);
 					}
+					if (d && d.displayOptions) {
+						state.displayOptions = Object.assign(
+							{ showTerm: true, showMeaning: true, showExample: true },
+							d.displayOptions
+						);
+					}
 				}
 			} catch (e) { console.warn(e); }
 		}
@@ -1467,7 +1505,8 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 			try { 
 				localStorage.setItem(STORE_KEY, JSON.stringify({ 
 					sets: state.sets, 
-					studyOptions: state.studyOptions 
+					studyOptions: state.studyOptions,
+					displayOptions: state.displayOptions
 				})); 
 			}
 			catch (e) { console.warn('save failed', e); }
@@ -1579,23 +1618,35 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 
 		function renderCardList() {
 			const set = getSet(state.currentSetId);
+			if (!set) return;
 			const box = $('tab-cards');
 			if (!set.cards.length) {
 				box.innerHTML = `<div class="empty" style="padding:50px 20px">
-      				<div class="empty-emoji">📝</div><p>This set has no cards yet</p></div>`;
+					<div class="empty-emoji">📝</div><p>This set has no cards yet</p></div>`;
 				return;
 			}
-			box.innerHTML = set.cards.map(c => `
+
+			const d = state.displayOptions;
+
+			box.innerHTML = set.cards.map(c => {
+				const showTerm    = d.showTerm    && !!c.term;
+				const showMeaning = d.showMeaning && !!c.meaning;
+				const showExample = d.showExample && !!c.example;
+				const allHidden   = !showTerm && !showMeaning && !showExample;
+
+				return `
 				<div class="word-item" data-id="${c.id}">
 				<div class="wi-main" data-act="edit">
-					<div class="wi-term">${esc(c.term)}</div>
-					<div class="wi-mean">${esc(c.meaning)}</div>
-					${c.example ? `<div class="wi-ex">${esc(c.example)}</div>` : ''}
+					${showTerm    ? `<div class="wi-term">${esc(c.term)}</div>` : ''}
+					${showMeaning ? `<div class="wi-mean">${esc(c.meaning)}</div>` : ''}
+					${showExample ? `<div class="wi-ex">${esc(c.example)}</div>` : ''}
+					${allHidden   ? `<div class="wi-mean" style="opacity:.55;font-style:italic">Content hidden · tap to edit</div>` : ''}
 				</div>
 				<button class="wi-star ${c.starred ? 'starred' : ''}" data-act="star" title="Star card">${c.starred ? '★' : '☆'}</button>
 				<button class="wi-speak" data-act="speak" title="Listen">🔊</button>
 				<button class="wi-del" data-act="del">✕</button>
-				</div>`).join('');
+				</div>`;
+			}).join('');
 
 			box.querySelectorAll('.word-item').forEach(el => {
 				el.addEventListener('click', e => {
@@ -1858,8 +1909,25 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 		}
 
 		/* ================= Set Setting ================= */
+		function syncDisplayUI() {
+			$('dispShowTerm').classList.toggle('on', !!state.displayOptions.showTerm);
+			$('dispShowMeaning').classList.toggle('on', !!state.displayOptions.showMeaning);
+			$('dispShowExample').classList.toggle('on', !!state.displayOptions.showExample);
+		}
+
+		function bindDisplayToggle(id, key) {
+			$(id).onclick = e => {
+				e.stopPropagation();
+				state.displayOptions[key] = !state.displayOptions[key];
+				e.currentTarget.classList.toggle('on', state.displayOptions[key]);
+				save();
+				renderCardList();
+			};
+		}
+
 		function openSetSettings(e) {
 			e.stopPropagation();
+			syncDisplayUI();
 			$('settingsSetOverlay').style.display = 'flex';
 		}
 
@@ -2470,6 +2538,9 @@ book,quyển sách,This is my book,Đây là sách của tôi'></textarea>
 			$('closeSetSettings').onclick = closeSetSettings;
 			$('settingsSetOverlay').onclick = closeSetSettings;
 
+			bindDisplayToggle('dispShowTerm', 'showTerm');
+			bindDisplayToggle('dispShowMeaning', 'showMeaning');
+			bindDisplayToggle('dispShowExample', 'showExample');
 
 			renderSets();
 		}
